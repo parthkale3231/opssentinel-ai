@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: simulation-workload
+  namespace: opssentinel-lab
+  labels:
+    app: simulation-workload
+    role: incident-simulation
+    app.kubernetes.io/name: simulation-workload
+    app.kubernetes.io/part-of: opssentinel-incident-simulation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: simulation-workload
+  template:
+    metadata:
+      labels:
+        app: simulation-workload
+        role: incident-simulation
+        app.kubernetes.io/name: simulation-workload
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: app
+          # Deliberately invalid container image to trigger deterministic ImagePullBackOff
+          image: opssentinel-registry.invalid/demo/nonexistent-service:v999.0.0-broken
+          imagePullPolicy: Always
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL

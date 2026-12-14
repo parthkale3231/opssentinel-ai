@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: opssentinel-lab
+  labels:
+    name: opssentinel-lab
+    environment: simulation
+    app.kubernetes.io/part-of: opssentinel-incident-simulation

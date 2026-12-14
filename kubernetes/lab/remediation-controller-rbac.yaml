@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: remediation-controller
+  namespace: opssentinel-lab
+  labels:
+    app.kubernetes.io/name: opssentinel-remediation-controller
+    app.kubernetes.io/part-of: opssentinel-incident-simulation
+    app.kubernetes.io/component: remediation-controller
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: remediation-controller-role
+  namespace: opssentinel-lab
+  labels:
+    app.kubernetes.io/name: opssentinel-remediation-controller
+    app.kubernetes.io/part-of: opssentinel-incident-simulation
+    app.kubernetes.io/component: remediation-controller
+rules:
+  # Deployments: reading status, triggering rollout restart annotations, patching container image
+  - apiGroups: ["apps"]
+    resources:
+      - deployments
+    verbs:
+      - get
+      - list
+      - watch
+      - patch
+
+  # Workload replica scaling subresource
+  - apiGroups: ["apps"]
+    resources:
+      - deployments/scale
+    verbs:
+      - get
+      - patch
+
+  # Controlled pod inspection and recreation (deletion of individual pod)
+  - apiGroups: [""]
+    resources:
+      - pods
+    verbs:
+      - get
+      - list
+      - watch
+      - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: remediation-controller-binding
+  namespace: opssentinel-lab
+  labels:
+    app.kubernetes.io/name: opssentinel-remediation-controller
+    app.kubernetes.io/part-of: opssentinel-incident-simulation
+    app.kubernetes.io/component: remediation-controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: remediation-controller-role
+subjects:
+  - kind: ServiceAccount
+    name: remediation-controller
+    namespace: opssentinel-lab

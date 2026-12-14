@@ -1,0 +1,36 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: remediation-controller-role
+  labels:
+    app.kubernetes.io/name: opssentinel-remediation-controller
+    app.kubernetes.io/part-of: opssentinel
+    app.kubernetes.io/component: remediation-controller
+rules:
+  # Deployment management: rolling restart annotations, image patching, rollback annotations
+  - apiGroups: ["apps"]
+    resources:
+      - deployments
+    verbs:
+      - get
+      - list
+      - watch
+      - patch
+
+  # Workload replica scaling subresource
+  - apiGroups: ["apps"]
+    resources:
+      - deployments/scale
+    verbs:
+      - get
+      - patch
+
+  # Controlled pod recreation for single pod restart or recovery inspection
+  - apiGroups: [""]
+    resources:
+      - pods
+    verbs:
+      - get
+      - list
+      - watch
+      - delete

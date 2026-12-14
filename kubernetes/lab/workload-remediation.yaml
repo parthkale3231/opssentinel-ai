@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: simulation-workload
+  namespace: opssentinel-lab
+  labels:
+    app: simulation-workload
+    role: incident-simulation
+    app.kubernetes.io/name: simulation-workload
+    app.kubernetes.io/part-of: opssentinel-incident-simulation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: simulation-workload
+  template:
+    metadata:
+      labels:
+        app: simulation-workload
+        role: incident-simulation
+        app.kubernetes.io/name: simulation-workload
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: app
+          # Corrected image to recover the workload to healthy Running 1/1 state
+          image: docker.io/curlimages/curl:8.8.0
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "while true; do sleep 3600; done"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL

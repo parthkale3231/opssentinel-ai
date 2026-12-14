@@ -99,6 +99,7 @@ secret.yml
 *secret*.yaml
 *secret*.yml
 .env.*
+.grafana-credentials
 !.env.example
 
 # AWS credentials (extra safety)

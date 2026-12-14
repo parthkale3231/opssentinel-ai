@@ -1,0 +1,15 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: remediation-controller-binding
+  labels:
+    app.kubernetes.io/name: opssentinel-remediation-controller
+    app.kubernetes.io/part-of: opssentinel
+    app.kubernetes.io/component: remediation-controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: remediation-controller-role
+subjects:
+  - kind: ServiceAccount
+    name: remediation-controller

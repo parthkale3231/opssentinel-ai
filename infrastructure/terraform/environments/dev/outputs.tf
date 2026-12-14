@@ -74,6 +74,11 @@ output "opssentinel_sa_role_arn" {
   value       = module.irsa.opssentinel_sa_role_arn
 }
 
+output "github_actions_role_arn" {
+  description = "GitHub Actions OIDC role ARN"
+  value       = module.iam.github_actions_role_arn
+}
+
 # ─── kubectl config command ───────────────────────────────────────────────────
 output "kubectl_config_command" {
   description = "Command to configure kubectl for this cluster"

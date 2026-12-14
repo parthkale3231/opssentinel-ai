@@ -1,0 +1,88 @@
+groups:
+  - name: opssentinel_cluster_alerts
+    rules:
+      - alert: NodeUnavailable
+        expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: infrastructure
+        annotations:
+          summary: "Node {{ $labels.node }} is NotReady"
+          description: "Node {{ $labels.node }} has reported condition Ready=false for more than 1 minute."
+
+      - alert: PodCrashLooping
+        expr: kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"} == 1
+        for: 2m
+        labels:
+          severity: critical
+          category: workload
+        annotations:
+          summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} is in CrashLoopBackOff"
+          description: "Container {{ $labels.container }} in pod {{ $labels.namespace }}/{{ $labels.pod }} is crash-looping."
+
+      - alert: HighRestartRate
+        expr: rate(kube_pod_container_status_restarts_total[5m]) * 60 > 2
+        for: 5m
+        labels:
+          severity: high
+          category: workload
+        annotations:
+          summary: "Container {{ $labels.container }} high restart rate"
+          description: "Container {{ $labels.container }} in pod {{ $labels.namespace }}/{{ $labels.pod }} is restarting at {{ $value | printf \"%.2f\" }} restarts/minute."
+
+      - alert: DeploymentUnavailable
+        expr: kube_deployment_status_replicas_available < kube_deployment_spec_replicas
+        for: 5m
+        labels:
+          severity: high
+          category: workload
+        annotations:
+          summary: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} degraded"
+          description: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has {{ $value }} available replicas, fewer than configured desired replicas."
+
+      - alert: HighCPUUtilization
+        expr: 100 - (avg by (instance)(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 5m
+        labels:
+          severity: high
+          category: resources
+        annotations:
+          summary: "Node {{ $labels.instance }} CPU utilization > 85%"
+          description: "Node {{ $labels.instance }} CPU utilization is {{ $value | printf \"%.1f\" }}% for > 5 minutes."
+
+      - alert: HighMemoryUtilization
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+        for: 5m
+        labels:
+          severity: high
+          category: resources
+        annotations:
+          summary: "Node {{ $labels.instance }} Memory utilization > 85%"
+          description: "Node {{ $labels.instance }} Memory utilization is {{ $value | printf \"%.1f\" }}% for > 5 minutes."
+
+      - alert: APIHighLatency
+        expr: |
+          histogram_quantile(0.95, sum(rate(demostore_http_request_duration_seconds_bucket[5m])) by (le)) > 1.0
+          or
+          histogram_quantile(0.95, sum(rate(opssentinel_http_request_duration_seconds_bucket[5m])) by (le)) > 1.0
+        for: 5m
+        labels:
+          severity: medium
+          category: performance
+        annotations:
+          summary: "API P95 latency is exceeding 1.0 second"
+          description: "95th percentile latency across API endpoints is {{ $value | printf \"%.2f\" }} seconds."
+
+      - alert: APIErrors
+        expr: |
+          (sum(rate(demostore_http_errors_total[5m])) / (sum(rate(demostore_http_requests_total[5m])) > 0)) * 100 > 5
+          or
+          sum(rate(opssentinel_http_errors_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: high
+          category: application
+        annotations:
+          summary: "High API error rate observed"
+          description: "HTTP error rate is exceeding 5% or sustained error rate detected over 5 minutes."
