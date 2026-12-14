@@ -21,6 +21,8 @@ import {
 import { StatusPill } from './Panel.jsx'
 import ErrorBanner from './ErrorBanner.jsx'
 import LoadingSpinner from './LoadingSpinner.jsx'
+import GeminiConfigCard from './GeminiConfigCard.jsx'
+import { getSessionGeminiConfig } from '../api/ai.js'
 import {
   acknowledgeIncident,
   resolveIncident,
@@ -35,6 +37,7 @@ import {
   executeRemediationPlan,
 } from '../api/remediations.js'
 import { playChirp } from '../utils/audio.js'
+import { voiceEngine } from '../services/voiceEngine.js'
 
 export default function IncidentDetailModal({
   incident,
@@ -54,6 +57,8 @@ export default function IncidentDetailModal({
   const [remediationPlan, setRemediationPlan] = useState(null)
   const [remLoading, setRemLoading] = useState(false)
   const [remError, setRemError] = useState(null)
+  const [showGeminiSetup, setShowGeminiSetup] = useState(false)
+  const [hasSessionKey, setHasSessionKey] = useState(() => Boolean(getSessionGeminiConfig().apiKey))
 
   // Load existing diagnosis and remediation plan if available
   useEffect(() => {
@@ -104,6 +109,7 @@ export default function IncidentDetailModal({
       const updated = await resolveIncident(currentIncident.id)
       setUpdatedIncident(updated)
       playChirp('success')
+      voiceEngine.announceEvent('recovery')
       if (onIncidentUpdated) onIncidentUpdated(updated)
     } catch (err) {
       setActionError(err.response?.data?.detail || err.message)
@@ -112,12 +118,13 @@ export default function IncidentDetailModal({
     }
   }
 
-  const handleDiagnose = async (refresh = false) => {
+  const handleDiagnose = async (refresh = false, requireAi = false) => {
     setDiagLoading(true)
     setDiagError(null)
     try {
       playChirp('ping')
-      const data = await diagnoseIncident(currentIncident.id, refresh)
+      voiceEngine.announceEvent('ai_analysis')
+      const data = await diagnoseIncident(currentIncident.id, refresh, requireAi)
       setDiagnosis(data)
       playChirp('success')
     } catch (err) {
@@ -152,7 +159,10 @@ export default function IncidentDetailModal({
       const plan = await generateRemediationPlan(currentIncident.id)
       setRemediationPlan(plan)
       playChirp('success')
-      if (plan.status === 'succeeded') {
+      if (plan.status === 'pending_approval') {
+        voiceEngine.announceEvent('remediation')
+      } else if (plan.status === 'succeeded') {
+        voiceEngine.announceEvent('recovery')
         const resolved = { ...currentIncident, status: 'resolved' }
         setUpdatedIncident(resolved)
         if (onIncidentUpdated) onIncidentUpdated(resolved)
@@ -173,10 +183,12 @@ export default function IncidentDetailModal({
       if (remediationPlan.status === 'pending_approval') {
         await approveRemediationPlan(remediationPlan.id, 'sre-operator', 'Approved via OpsSentinel AI console')
       }
+      voiceEngine.announceEvent('remediation_executing')
       const executed = await executeRemediationPlan(remediationPlan.id, false, 'sre-operator')
       setRemediationPlan(executed)
       playChirp('success')
       if (executed.status === 'succeeded') {
+        voiceEngine.announceEvent('recovery')
         const resolved = { ...currentIncident, status: 'resolved' }
         setUpdatedIncident(resolved)
         if (onIncidentUpdated) onIncidentUpdated(resolved)
@@ -347,13 +359,23 @@ ${diagnosis?.recommended_remediation?.map((r, i) => `${i + 1}. ${r}`).join('\n')
                 <div>
                   <h3 className="ai-hero-title">AI Incident Copilot & Root-Cause Analysis</h3>
                   <span className="ai-hero-sub">
-                    Grounded heuristic diagnosis & evidence synthesis engine
+                    Gemini AI root-cause diagnosis &amp; grounded Kubernetes evidence engine
                   </span>
                 </div>
               </div>
 
-              {diagnosis ? (
-                <div className="ai-confidence-pill">
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-info font-mono"
+                  onClick={() => setShowGeminiSetup((prev) => !prev)}
+                >
+                  <i className="bi bi-key me-1" />
+                  {hasSessionKey ? 'Gemini Key Active' : 'Configure Gemini Key'}
+                </button>
+
+                {diagnosis ? (
+                  <div className="ai-confidence-pill">
                   <div className="ai-radial-mini">
                     <svg viewBox="0 0 36 36" className="circular-chart">
                       <path
@@ -373,8 +395,24 @@ ${diagnosis?.recommended_remediation?.map((r, i) => `${i + 1}. ${r}`).join('\n')
                     <small>CONFIDENCE</small>
                   </div>
                 </div>
-              ) : null}
+                ) : null}
+              </div>
             </div>
+
+            {showGeminiSetup && (
+              <div className="mb-3">
+                <GeminiConfigCard
+                  compact
+                  onConfigured={(cfg) => {
+                    setHasSessionKey(Boolean(cfg?.configured))
+                    if (cfg?.configured) {
+                      setShowGeminiSetup(false)
+                      handleDiagnose(true, true)
+                    }
+                  }}
+                />
+              </div>
+            )}
 
             {diagLoading ? (
               <div className="ai-loading-stage">
@@ -490,7 +528,7 @@ ${diagnosis?.recommended_remediation?.map((r, i) => `${i + 1}. ${r}`).join('\n')
                 {/* Autonomous Self-Healing Execution Deck */}
                 <div className="self-healing-deck">
                   <div className="self-healing-header">
-                    <div className="flex items-center gap-2">
+                    <div className="d-flex align-items-center gap-2">
                       <div className="self-healing-icon"><ShieldCheck size={18} /></div>
                       <div>
                         <h4>Autonomous Self-Healing Policy & Execution</h4>
@@ -557,7 +595,7 @@ ${diagnosis?.recommended_remediation?.map((r, i) => `${i + 1}. ${r}`).join('\n')
                       {/* Action Buttons */}
                       <div className="plan-action-bar">
                         {remediationPlan.status === 'pending_approval' && (
-                          <div className="flex items-center gap-2">
+                          <div className="d-flex align-items-center gap-2">
                             <button
                               type="button"
                               className="btn-approve-exec"
@@ -614,15 +652,24 @@ ${diagnosis?.recommended_remediation?.map((r, i) => `${i + 1}. ${r}`).join('\n')
                   )}
                 </div>
 
-                <div className="ai-re-diagnose-row">
+                <div className="ai-re-diagnose-row d-flex gap-2 flex-wrap">
                   <button
                     type="button"
                     className="ai-re-diagnose-btn"
-                    onClick={() => handleDiagnose(true)}
+                    onClick={() => handleDiagnose(true, false)}
                     disabled={diagLoading}
                   >
                     <RefreshCw size={14} className={diagLoading ? 'spin' : ''} />
-                    <span>Re-evaluate with Fresh Cluster State</span>
+                    <span>Re-evaluate Diagnosis</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-info font-mono"
+                    onClick={() => handleDiagnose(true, true)}
+                    disabled={diagLoading}
+                  >
+                    <Sparkles size={13} className="me-1" />
+                    Re-run Strictly with Gemini AI
                   </button>
                 </div>
               </div>

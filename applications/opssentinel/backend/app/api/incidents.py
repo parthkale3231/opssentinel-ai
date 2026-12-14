@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 
 from app.schemas.diagnosis import DiagnosisResponse
 from app.schemas.incident import (
@@ -87,9 +87,21 @@ def resolve_incident(incident_id: str):
 def diagnose_incident(
     incident_id: str,
     refresh: bool = Query(default=False, description="Re-run diagnosis instead of using cached result"),
+    require_ai: bool = Query(default=False, description="Fail with 502 instead of falling back if Gemini AI fails"),
+    x_gemini_api_key: str | None = Header(default=None, alias="X-Gemini-Api-Key"),
+    x_gemini_model: str | None = Header(default=None, alias="X-Gemini-Model"),
 ):
-    """Perform root-cause analysis on an incident using AI and deterministic Kubernetes heuristics."""
-    diag = diagnosis_service.diagnose_incident(incident_id, refresh=refresh)
+    """Perform root-cause analysis on an incident using Gemini AI and deterministic Kubernetes heuristics."""
+    try:
+        diag = diagnosis_service.diagnose_incident(
+            incident_id,
+            refresh=refresh,
+            api_key_override=x_gemini_api_key,
+            model_override=x_gemini_model,
+            require_ai=require_ai,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
     if not diag:
         raise HTTPException(
             status_code=404,

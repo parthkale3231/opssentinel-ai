@@ -39,18 +39,18 @@ function ResourceChart({ data, visibleSeries }) {
             <stop offset="95%" stopColor="#9b7bff" stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid stroke="#202a3b" strokeDasharray="3 5" vertical={false} />
+        <CartesianGrid stroke="var(--border-soft)" strokeDasharray="3 5" vertical={false} />
         <XAxis
           axisLine={false}
           dataKey="time"
-          tick={{ fill: '#78869c', fontSize: 11 }}
+          tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
           tickLine={false}
           tickMargin={12}
         />
         <YAxis
           axisLine={false}
           domain={[0, 100]}
-          tick={{ fill: '#78869c', fontSize: 11 }}
+          tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
           tickFormatter={(value) => `${value}%`}
           tickLine={false}
           tickMargin={8}

@@ -18,6 +18,9 @@ def diagnose_incident(
     incident_id: str,
     refresh: bool = False,
     custom_db_path: str | None = None,
+    api_key_override: str | None = None,
+    model_override: str | None = None,
+    require_ai: bool = False,
 ) -> dict[str, Any] | None:
     init_db(custom_db_path)
 
@@ -37,7 +40,12 @@ def diagnose_incident(
             return existing
 
     # 3. Execute diagnosis engine
-    diag_result = diagnosis_engine.run_diagnosis(incident)
+    diag_result = diagnosis_engine.run_diagnosis(
+        incident,
+        api_key_override=api_key_override,
+        model_override=model_override,
+        require_ai=require_ai,
+    )
 
     # 4. Save and return
     saved = diagnosis_repository.save_diagnosis(

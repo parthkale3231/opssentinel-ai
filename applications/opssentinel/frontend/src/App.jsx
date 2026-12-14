@@ -1,54 +1,85 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import api from './api/client.js'
 import {
   fetchIncidents,
   scanIncidents,
 } from './api/incidents.js'
-import ErrorBanner from './components/ErrorBanner.jsx'
+import { fetchKillSwitchStatus } from './api/remediations.js'
+import BootSequence from './components/cinematic/BootSequence.jsx'
+import FloatingAiCopilot from './components/dashboard/FloatingAiCopilot.jsx'
 import IncidentDetailModal from './components/IncidentDetailModal.jsx'
-import LoadingSpinner from './components/LoadingSpinner.jsx'
-import MetricCard from './components/MetricCard.jsx'
-import Panel, { StatusPill } from './components/Panel.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import CommandPalette from './components/CommandPalette.jsx'
-import PodClusterMatrix from './components/PodClusterMatrix.jsx'
-import SelfHealingDeck from './components/SelfHealingDeck.jsx'
+import OverviewPage from './pages/OverviewPage.jsx'
+import InfrastructureUniversePage from './pages/InfrastructureUniversePage.jsx'
+import ClusterPage from './pages/ClusterPage.jsx'
+import WorkloadsPage from './pages/WorkloadsPage.jsx'
+import MetricsPage from './pages/MetricsPage.jsx'
+import AiOperationsPage from './pages/AiOperationsPage.jsx'
+import SelfHealingPage from './pages/SelfHealingPage.jsx'
+import AlertsPage from './pages/AlertsPage.jsx'
+import CicdMissionControlPage from './pages/CicdMissionControlPage.jsx'
+import SecurityOperationsPage from './pages/SecurityOperationsPage.jsx'
+import ActivityLogsPage from './pages/ActivityLogsPage.jsx'
+import SettingsPage from './pages/SettingsPage.jsx'
+import { loadOmegaSettings, saveOmegaSettings } from './services/graphicsPresets.js'
+import { voiceEngine } from './services/voiceEngine.js'
 import { setSoundEnabled, playChirp } from './utils/audio.js'
 import {
-  Activity,
-  ArrowRight,
-  ArrowUpRight,
   Bell,
-  Box,
-  BrainCircuit,
   Check,
   ChevronDown,
   ChevronRight,
   CircleCheck,
   Clock3,
-  Cpu,
-  Database,
-  Download,
-  Layers,
+  Maximize2,
   Menu,
+  Minimize2,
   Palette,
   RefreshCw,
   Search,
-  Server,
   ShieldAlert,
-  Sparkles,
-  TriangleAlert,
   Volume2,
   VolumeX,
   X,
   Zap,
 } from 'lucide-react'
-import './dashboard.css'
 
-const ResourceChart = lazy(() => import('./components/ResourceChart.jsx'))
+const ROUTE_LABELS = {
+  '/': 'Overview',
+  '/infrastructure': 'Infrastructure',
+  '/cluster': 'Cluster',
+  '/workloads': 'Workloads',
+  '/metrics': 'Metrics',
+  '/ai-operations': 'AI Operations',
+  '/self-healing': 'Self-Healing',
+  '/alerts': 'Alerts',
+  '/cicd': 'CI/CD',
+  '/security': 'Security',
+  '/activity': 'Activity Logs',
+  '/settings': 'Settings',
+}
+
+const LABEL_ROUTES = {
+  Overview: '/',
+  Infrastructure: '/infrastructure',
+  Cluster: '/cluster',
+  Workloads: '/workloads',
+  Metrics: '/metrics',
+  'AI Operations': '/ai-operations',
+  'Self-Healing': '/self-healing',
+  Alerts: '/alerts',
+  'CI/CD': '/cicd',
+  Security: '/security',
+  'Activity Logs': '/activity',
+  Settings: '/settings',
+}
 
 function App() {
-  const [activeItem, setActiveItem] = useState('Overview')
+  const location = useLocation()
+  const navigate = useNavigate()
+  const activeItem = ROUTE_LABELS[location.pathname] || 'Overview'
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [range, setRange] = useState('24h')
   const [search, setSearch] = useState('')
@@ -56,9 +87,26 @@ function App() {
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [lastRefreshed, setLastRefreshed] = useState(null)
 
-  // Futuristic Theme Engine (Obsidian, Tokyo, Terminal, Quantum)
+  // Project OMEGA Preferences & Boot Sequence
+  const [omegaSettings, setOmegaSettings] = useState(() => loadOmegaSettings())
+  const [showBoot, setShowBoot] = useState(() => !loadOmegaSettings().skipBoot)
+  const [copilotOpen, setCopilotOpen] = useState(false)
+  const [killSwitchActive, setKillSwitchActive] = useState(false)
+  const [recentRecovery, setRecentRecovery] = useState(false)
+  const announcedK8sRef = useRef(false)
+  const announcedFailRef = useRef(false)
+
+  const updateOmegaSettings = useCallback((patch) => {
+    setOmegaSettings((prev) => {
+      const next = { ...prev, ...patch }
+      saveOmegaSettings(next)
+      return next
+    })
+  }, [])
+
+  // Futuristic Theme Engine (OMEGA, Obsidian, Tokyo, Terminal, Quantum, Light)
   const [currentTheme, setCurrentTheme] = useState(() => {
-    return localStorage.getItem('opssentinel-theme') || 'obsidian'
+    return localStorage.getItem('opssentinel-theme') || 'omega'
   })
 
   // Web Audio Synthesizer State
@@ -135,8 +183,17 @@ function App() {
       const resp = await api.get('/api/v1/cluster/overview')
       setClusterData(resp.data)
       setClusterError(null)
+      announcedFailRef.current = false
+      if (!announcedK8sRef.current) {
+        announcedK8sRef.current = true
+        voiceEngine.announceEvent('kubernetes_connected')
+      }
     } catch (err) {
       setClusterError(err.response?.data?.detail || err.message)
+      if (!announcedFailRef.current) {
+        announcedFailRef.current = true
+        voiceEngine.announceEvent('connection_failure')
+      }
     } finally {
       setClusterLoading(false)
     }
@@ -217,6 +274,7 @@ function App() {
   // Theme sync effect
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', currentTheme)
+    document.documentElement.setAttribute('data-bs-theme', currentTheme === 'light' ? 'light' : 'dark')
     localStorage.setItem('opssentinel-theme', currentTheme)
   }, [currentTheme])
 
@@ -258,6 +316,7 @@ function App() {
       fetchMetricsOverview(),
       fetchHistory(range),
       loadIncidents(),
+      fetchKillSwitchStatus().then((ks) => setKillSwitchActive(Boolean(ks?.kill_switch_active))).catch(() => {}),
     ])
     const dt = Math.round(performance.now() - t0)
     setLatencyMs(dt)
@@ -291,6 +350,11 @@ function App() {
       const result = await scanIncidents()
       await loadIncidents()
       playChirp('success')
+      const hasCritical = (result.items || []).some((i) => i.severity === 'critical' && i.status === 'open')
+      if (result.new_incidents > 0 && hasCritical) {
+        voiceEngine.playEffect('alert')
+        voiceEngine.announceEvent('critical_incident')
+      }
       setScanNotice(`Scanned ${result.detected_count} signals (${result.new_incidents} new, ${result.updated_incidents} updated)`)
       setActivities((prev) => [
         {
@@ -352,6 +416,10 @@ ${incidentsData.map((inc, i) => `### ${i + 1}. [${inc.severity.toUpperCase()}] $
 
   // Update specific incident in state
   const handleIncidentUpdated = (updated) => {
+    if (updated.status === 'resolved') {
+      setRecentRecovery(true)
+      setTimeout(() => setRecentRecovery(false), 4500)
+    }
     setIncidentsData((prev) =>
       prev.map((inc) => (inc.id === updated.id ? updated : inc)),
     )
@@ -441,44 +509,36 @@ ${incidentsData.map((inc, i) => `### ${i + 1}. [${inc.severity.toUpperCase()}] $
     return incidentsData[0] || null
   }, [incidentsData])
 
-  // Health calculation
-  const totalNodes = clusterData?.nodes?.total ?? 0
-  const readyNodes = clusterData?.nodes?.ready ?? 0
-  const totalPods = clusterData?.pods?.total ?? 0
-  const runningPods = clusterData?.pods?.running ?? 0
-  const pendingPods = clusterData?.pods?.pending ?? 0
-  const failedPods = clusterData?.pods?.failed ?? 0
+  const handleNavigate = useCallback(
+    (label) => {
+      const targetPath = LABEL_ROUTES[label] || '/'
+      navigate(targetPath)
+    },
+    [navigate],
+  )
 
-  const clusterHealthScore = useMemo(() => {
-    if (!totalNodes || !totalPods) return 100
-    const nodeFactor = (readyNodes / totalNodes) * 50
-    const podFactor = (runningPods / totalPods) * 50
-    return Math.round(nodeFactor + podFactor)
-  }, [totalNodes, readyNodes, totalPods, runningPods])
-
-  const handleNavigate = (label) => {
-    setActiveItem(label)
-    const targetMap = {
-      Overview: 'overview',
-      Cluster: 'cluster',
-      Workloads: 'workloads',
-      Metrics: 'metrics',
-      'AI Operations': 'ai-operations',
-      'Self-Healing': 'self-healing',
-      Alerts: 'incidents',
-      'Activity Logs': 'activity',
-    }
-    const targetId = targetMap[label]
-    if (targetId) {
-      const el = document.getElementById(targetId)
-      if (el) el.scrollIntoView({ behavior: 'smooth' })
-    }
-  }
+  const handleBootComplete = useCallback(() => {
+    setShowBoot(false)
+  }, [])
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${omegaSettings.fullscreenMode ? 'omega-fullscreen' : ''}`}>
+      {showBoot && (
+        <BootSequence
+          diagnostics={{
+            apiOk: Boolean(clusterData) && !clusterError,
+            k8sOk: Boolean(clusterData?.version),
+            promOk: Boolean(metricsOverview?.available),
+            killSwitchActive,
+          }}
+          graphicsPreset={omegaSettings.graphicsPreset}
+          onComplete={handleBootComplete}
+          reducedMotion={omegaSettings.reducedMotion}
+          silentStartup={omegaSettings.silentStartup}
+        />
+      )}
+
       <Sidebar
-        activeItem={activeItem}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         onNavigate={handleNavigate}
@@ -562,7 +622,7 @@ ${incidentsData.map((inc, i) => `### ${i + 1}. [${inc.severity.toUpperCase()}] $
             {/* Instant Manual Refresh */}
             <button
               aria-label="Refresh data"
-              className={`icon-button ${isRefreshing ? 'opacity-70' : ''}`}
+              className={`icon-button ${isRefreshing ? 'opacity-75' : ''}`}
               onClick={() => {
                 playChirp('ping')
                 refreshAll()
@@ -589,7 +649,7 @@ ${incidentsData.map((inc, i) => `### ${i + 1}. [${inc.severity.toUpperCase()}] $
               aria-label="Cycle theme"
               className="icon-button"
               onClick={() => {
-                const themes = ['obsidian', 'tokyo', 'terminal', 'quantum']
+                const themes = ['omega', 'obsidian', 'tokyo', 'terminal', 'quantum', 'light']
                 const nextIdx = (themes.indexOf(currentTheme) + 1) % themes.length
                 setCurrentTheme(themes[nextIdx])
                 playChirp('click')
@@ -600,11 +660,22 @@ ${incidentsData.map((inc, i) => `### ${i + 1}. [${inc.severity.toUpperCase()}] $
               <Palette className="text-sky-400" size={16} />
             </button>
 
+            {/* Full-Screen Command Center Toggle */}
+            <button
+              aria-label={omegaSettings.fullscreenMode ? 'Exit fullscreen command center' : 'Enter fullscreen command center'}
+              className="icon-button"
+              onClick={() => updateOmegaSettings({ fullscreenMode: !omegaSettings.fullscreenMode })}
+              title={omegaSettings.fullscreenMode ? 'Show sidebar' : 'Full-screen Command Center'}
+              type="button"
+            >
+              {omegaSettings.fullscreenMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
+
             {/* Notifications / Incidents Badge */}
-            <a aria-label="View incidents" className="icon-button notification-button" href="#incidents">
+            <Link aria-label="View incidents" className="icon-button notification-button" to="/alerts">
               <Bell size={18} />
               {incidentStats.open > 0 && <span className="notification-dot" />}
-            </a>
+            </Link>
 
             <span aria-hidden="true" className="topbar-divider" />
             <div className="profile-chip">
@@ -619,725 +690,223 @@ ${incidentsData.map((inc, i) => `### ${i + 1}. [${inc.severity.toUpperCase()}] $
         </header>
 
         <div className="dashboard-content">
-          <section className="page-heading">
-            <div>
-              <div className="eyebrow"><span className="eyebrow-mark" /> CLUSTER OVERVIEW</div>
-              <h1>Infrastructure overview</h1>
-              <p>Live Kubernetes health, workload telemetry, and AI-assisted incident diagnosis.</p>
-            </div>
-            <div className="snapshot-indicator">
-              <span className="snapshot-dot" />
-              <span>LIVE CLUSTER</span>
-              <span className="snapshot-separator">·</span>
-              <span>{clusterData?.context || 'kind-kind-kubemind'}</span>
-              {lastRefreshed && (
-                <>
-                  <span className="snapshot-separator">·</span>
-                  <span>Sync {lastRefreshed}</span>
-                </>
-              )}
-            </div>
-          </section>
-
-          {/* KPI Grid */}
-          <section aria-label="Cluster key performance indicators" className="metric-grid">
-            <MetricCard
-              change={
-                clusterLoading
-                  ? 'Connecting...'
-                  : `${readyNodes} of ${totalNodes} ready`
+          <Routes>
+            <Route
+              element={
+                <OverviewPage
+                  clusterData={clusterData}
+                  clusterError={clusterError}
+                  clusterLoading={clusterLoading}
+                  deploymentsData={deploymentsData}
+                  fetchCluster={fetchCluster}
+                  fetchHistory={fetchHistory}
+                  fetchNodes={fetchNodes}
+                  graphicsPreset={omegaSettings.graphicsPreset}
+                  historyData={historyData}
+                  historyError={historyError}
+                  historyLoading={historyLoading}
+                  incidentsData={incidentsData}
+                  incidentStats={incidentStats}
+                  isScanning={isScanning}
+                  lastRefreshed={lastRefreshed}
+                  metricsLoading={metricsLoading}
+                  metricsOverview={metricsOverview}
+                  nodesData={nodesData}
+                  nodesError={nodesError}
+                  nodesLoading={nodesLoading}
+                  onSelectIncident={setSelectedIncident}
+                  playChirp={playChirp}
+                  range={range}
+                  recentRecovery={recentRecovery}
+                  setRange={setRange}
+                  toggleSeries={toggleSeries}
+                  topCriticalIncident={topCriticalIncident}
+                  visibleSeries={visibleSeries}
+                />
               }
-              icon={Server}
-              label="Cluster nodes"
-              meta={
-                clusterData?.nodes?.not_ready && clusterData.nodes.not_ready > 0
-                  ? `${clusterData.nodes.not_ready} node not ready`
-                  : 'All nodes healthy'
-              }
-              tone="blue"
-              trend={clusterData?.nodes?.not_ready > 0 ? 'negative' : 'positive'}
-              value={clusterLoading ? '...' : `${readyNodes} / ${totalNodes}`}
+              path="/"
             />
-            <MetricCard
-              change={
-                clusterLoading
-                  ? 'Connecting...'
-                  : `${runningPods} running (${pendingPods} pend, ${failedPods} fail)`
+            <Route
+              element={
+                <InfrastructureUniversePage
+                  clusterData={clusterData}
+                  lastRefreshed={lastRefreshed}
+                  nodesData={nodesData}
+                />
               }
-              icon={Box}
-              label="Running pods"
-              meta={clusterData?.version ? `Kubernetes ${clusterData.version}` : 'Cluster workloads'}
-              tone="violet"
-              trend={failedPods > 0 ? 'negative' : 'neutral'}
-              value={clusterLoading ? '...' : `${runningPods} / ${totalPods}`}
+              path="/infrastructure"
             />
-            <MetricCard
-              change={
-                metricsOverview?.available && metricsOverview.cpu_percent !== null
-                  ? 'Cluster average'
-                  : '-'
+            <Route
+              element={
+                <ClusterPage
+                  clusterData={clusterData}
+                  clusterError={clusterError}
+                  clusterLoading={clusterLoading}
+                  deploymentsData={deploymentsData}
+                  fetchCluster={fetchCluster}
+                  fetchNodes={fetchNodes}
+                  graphicsPreset={omegaSettings.graphicsPreset}
+                  incidentsData={incidentsData}
+                  lastRefreshed={lastRefreshed}
+                  nodesData={nodesData}
+                  nodesError={nodesError}
+                  nodesLoading={nodesLoading}
+                  onSelectIncident={setSelectedIncident}
+                  playChirp={playChirp}
+                  podsData={podsData}
+                />
               }
-              icon={Cpu}
-              label="CPU utilization"
-              meta={
-                metricsLoading
-                  ? 'Querying...'
-                  : metricsOverview?.available && metricsOverview.cpu_percent !== null
-                    ? 'Prometheus live'
-                    : 'Metrics unavailable'
-              }
-              tone="cyan"
-              trend="neutral"
-              value={
-                metricsOverview?.available && metricsOverview.cpu_percent !== null
-                  ? `${metricsOverview.cpu_percent}%`
-                  : 'Unavailable'
-              }
+              path="/cluster"
             />
-            <MetricCard
-              change={
-                metricsOverview?.available && metricsOverview.memory_percent !== null
-                  ? 'Working set'
-                  : '-'
+            <Route
+              element={
+                <WorkloadsPage
+                  clusterData={clusterData}
+                  deploymentsData={deploymentsData}
+                  deploymentsError={deploymentsError}
+                  deploymentsLoading={deploymentsLoading}
+                  fetchDeployments={fetchDeployments}
+                  fetchPods={fetchPods}
+                  filteredDeployments={filteredDeployments}
+                  filteredPods={filteredPods}
+                  incidentsData={incidentsData}
+                  lastRefreshed={lastRefreshed}
+                  onSelectIncident={setSelectedIncident}
+                  playChirp={playChirp}
+                  podsData={podsData}
+                  podsError={podsError}
+                  podsLoading={podsLoading}
+                  search={search}
+                />
               }
-              icon={Database}
-              label="Memory utilization"
-              meta={
-                metricsLoading
-                  ? 'Querying...'
-                  : metricsOverview?.available && metricsOverview.memory_percent !== null
-                    ? 'Prometheus live'
-                    : 'Metrics unavailable'
-              }
-              tone="amber"
-              trend="neutral"
-              value={
-                metricsOverview?.available && metricsOverview.memory_percent !== null
-                  ? `${metricsOverview.memory_percent}%`
-                  : 'Unavailable'
-              }
+              path="/workloads"
             />
-          </section>
-
-          {/* Overview Grid: Chart & Cluster Health */}
-          <div className="content-grid overview-grid">
-            <Panel
-              action={
-                <div className="chart-controls">
-                  <button
-                    aria-pressed={visibleSeries.cpu}
-                    className={`series-toggle ${visibleSeries.cpu ? 'selected' : ''}`}
-                    onClick={() => toggleSeries('cpu')}
-                    type="button"
-                  >
-                    <span className="legend-dot cpu-dot" /> CPU
-                  </button>
-                  <button
-                    aria-pressed={visibleSeries.memory}
-                    className={`series-toggle ${visibleSeries.memory ? 'selected' : ''}`}
-                    onClick={() => toggleSeries('memory')}
-                    type="button"
-                  >
-                    <span className="legend-dot memory-dot" /> Memory
-                  </button>
-                  <label className="range-select">
-                    <span className="sr-only">Chart time range</span>
-                    <select
-                      onChange={(event) => {
-                        const newRange = event.target.value
-                        setRange(newRange)
-                        fetchHistory(newRange)
-                      }}
-                      value={range}
-                    >
-                      <option value="1h">Last hour</option>
-                      <option value="6h">Last 6 hours</option>
-                      <option value="24h">Last 24 hours</option>
-                      <option value="7d">Last 7 days</option>
-                    </select>
-                    <ChevronDown aria-hidden="true" size={14} />
-                  </label>
-                </div>
+            <Route
+              element={
+                <MetricsPage
+                  clusterData={clusterData}
+                  fetchHistory={fetchHistory}
+                  historyData={historyData}
+                  historyError={historyError}
+                  historyLoading={historyLoading}
+                  lastRefreshed={lastRefreshed}
+                  metricsLoading={metricsLoading}
+                  metricsOverview={metricsOverview}
+                  range={range}
+                  search={search}
+                  setRange={setRange}
+                  toggleSeries={toggleSeries}
+                  visibleSeries={visibleSeries}
+                />
               }
-              className="resource-panel"
-              id="metrics"
-              subtitle="Telemetry collected from cluster Prometheus"
-              title="Resource utilization"
-            >
-              <div aria-label="CPU and memory utilization chart" className="chart-wrap" role="img">
-                {historyLoading ? (
-                  <LoadingSpinner message="Querying Prometheus telemetry..." />
-                ) : historyError ? (
-                  <ErrorBanner
-                    message={`Prometheus error: ${historyError}`}
-                    onRetry={() => fetchHistory(range)}
-                  />
-                ) : !historyData?.available || !historyData?.series || historyData.series.length === 0 ? (
-                  <div className="chart-unavailable">
-                    <Activity size={28} />
-                    <div className="chart-unavailable-title">Metrics unavailable</div>
-                    <p className="chart-unavailable-desc">
-                      {historyData?.error || 'Prometheus server is unreachable. Live resource metrics are offline.'}
-                    </p>
-                  </div>
-                ) : (
-                  <Suspense fallback={<div className="chart-loading">Rendering chart...</div>}>
-                    <ResourceChart data={historyData.series} visibleSeries={visibleSeries} />
-                  </Suspense>
-                )}
-              </div>
-              <div className="chart-footnote">
-                <span>
-                  <Activity size={14} />{' '}
-                  {historyData?.available ? `Prometheus telemetry (${range})` : 'Prometheus offline'}
-                </span>
-                <span>
-                  {historyData?.available
-                    ? 'Percentage of allocatable node capacity'
-                    : 'Configure Prometheus at port 9090 for telemetry'}
-                </span>
-              </div>
-            </Panel>
-
-            <Panel
-              action={<a className="text-link" href="#nodes">View nodes <ArrowUpRight size={14} /></a>}
-              className="cluster-panel"
-              id="cluster"
-              subtitle={clusterData?.context || 'kind-kind-kubemind'}
-              title="Cluster health"
-            >
-              {clusterError && (
-                <ErrorBanner message={`Cluster API error: ${clusterError}`} onRetry={fetchCluster} />
-              )}
-              {nodesError && (
-                <ErrorBanner message={`Nodes API error: ${nodesError}`} onRetry={fetchNodes} />
-              )}
-              <div className="cluster-summary">
-                <div aria-label={`Cluster health score ${clusterHealthScore} percent`} className="health-ring">
-                  <div className="health-ring-center">
-                    <strong>{clusterLoading ? '...' : clusterHealthScore}</strong>
-                    <span>HEALTH</span>
-                  </div>
-                </div>
-                <div className="cluster-summary-copy">
-                  {failedPods > 0 || clusterData?.nodes?.not_ready > 0 ? (
-                    <StatusPill tone="critical"><span className="status-dot" /> Critical attention</StatusPill>
-                  ) : pendingPods > 0 ? (
-                    <StatusPill tone="warning"><span className="status-dot" /> Needs attention</StatusPill>
-                  ) : (
-                    <StatusPill tone="success"><span className="status-dot" /> Healthy</StatusPill>
-                  )}
-                  <h3>
-                    {clusterLoading
-                      ? 'Connecting...'
-                      : clusterHealthScore >= 90
-                        ? 'Control plane healthy'
-                        : 'Workload degradation'}
-                  </h3>
-                  <p>
-                    {clusterLoading
-                      ? 'Contacting Kubernetes cluster...'
-                      : failedPods > 0
-                        ? `${failedPods} failed pod(s) detected across namespaces.`
-                        : pendingPods > 0
-                          ? `${pendingPods} pending pod(s) waiting for schedule.`
-                          : 'All cluster nodes and monitored pods operational.'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="cluster-stat-grid">
-                <div>
-                  <span className="mini-label">Kubernetes</span>
-                  <strong>{clusterData?.version || 'v1.30'}</strong>
-                </div>
-                <div>
-                  <span className="mini-label">Deployments</span>
-                  <strong>{deploymentsData.length} active</strong>
-                </div>
-                <div>
-                  <span className="mini-label">Control plane</span>
-                  <strong>
-                    <span className="tiny-check"><Check size={10} /></span> Ready
-                  </strong>
-                </div>
-                <div>
-                  <span className="mini-label">Context</span>
-                  <strong>{clusterData?.context || 'in-cluster'}</strong>
-                </div>
-              </div>
-
-              <div className="cluster-panel-footer">
-                <div aria-hidden="true" className="node-avatars">
-                  {nodesData.slice(0, 3).map((node, i) => (
-                    <span key={node.name} title={node.name}>N{i + 1}</span>
-                  ))}
-                  {nodesData.length > 3 && <span>+{nodesData.length - 3}</span>}
-                </div>
-                <span>
-                  {clusterLoading || nodesLoading
-                    ? 'Loading nodes...'
-                    : `${readyNodes} of ${totalNodes} nodes ready`}
-                </span>
-                <CircleCheck aria-hidden="true" className="footer-check" size={16} />
-              </div>
-            </Panel>
-          </div>
-
-          {/* Real-Time Pod Matrix Visualization */}
-          <PodClusterMatrix
-            pods={podsData}
-            incidents={incidentsData}
-            onSelectPodIncident={(inc) => {
-              setSelectedIncident(inc)
-              playChirp('ping')
-            }}
-          />
-
-          {/* Operations Grid: Workloads Table & Deployments Table */}
-          <div className="content-grid operations-grid">
-            <Panel
-              action={<a className="text-link" href="#workloads">Refresh <ArrowRight size={14} /></a>}
-              className="workloads-panel"
-              id="workloads"
-              subtitle="Live pods across all Kubernetes namespaces"
-              title="Workloads (Pods)"
-            >
-              {podsError && (
-                <ErrorBanner message={`Pods API error: ${podsError}`} onRetry={fetchPods} />
-              )}
-              {podsLoading ? (
-                <LoadingSpinner message="Querying cluster pods..." />
-              ) : (
-                <div className="table-scroll">
-                  <table className="workload-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Pod</th>
-                        <th scope="col">Namespace</th>
-                        <th scope="col">Containers</th>
-                        <th scope="col">Restarts</th>
-                        <th scope="col">Node</th>
-                        <th scope="col">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredPods.map((pod) => {
-                        const readyCount = (pod.containers || []).filter((c) => c.ready).length
-                        const totalCount = (pod.containers || []).length
-                        const isRunning = pod.phase === 'Running'
-                        const isPending = pod.phase === 'Pending'
-                        const isFailed = pod.phase === 'Failed'
-                        const isSucceeded = pod.phase === 'Succeeded'
-
-                        let tone = 'neutral'
-                        if (isFailed) tone = 'critical'
-                        else if (isPending) tone = 'warning'
-                        else if (isSucceeded) tone = 'neutral'
-                        else if (isRunning) tone = pod.restarts > 50 ? 'warning' : 'success'
-
-                        return (
-                          <tr key={`${pod.namespace}-${pod.name}`}>
-                            <td>
-                              <div className="deployment-name">
-                                <span className="deployment-icon"><Box size={15} /></span>
-                                <strong title={pod.name}>{pod.name}</strong>
-                              </div>
-                            </td>
-                            <td><span className="namespace-label">{pod.namespace}</span></td>
-                            <td className="pods-cell">{readyCount} / {totalCount}</td>
-                            <td>
-                              <span className={`resource-value ${pod.restarts > 20 ? 'text-amber-400 font-bold' : ''}`}>
-                                {pod.restarts}
-                              </span>
-                            </td>
-                            <td><span className="resource-value text-xs">{pod.node || 'unassigned'}</span></td>
-                            <td>
-                              <StatusPill tone={tone}>
-                                {isRunning && pod.restarts <= 50 ? (
-                                  <CircleCheck size={12} />
-                                ) : (
-                                  <TriangleAlert size={12} />
-                                )}
-                                {pod.phase}
-                              </StatusPill>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                      {filteredPods.length === 0 && (
-                        <tr>
-                          <td className="empty-table" colSpan="6">
-                            {search ? `No pods match “${search}”.` : 'No pods discovered in cluster.'}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              <div className="table-footer">
-                <span>
-                  Showing {filteredPods.length} of {podsData.length} cluster pods
-                </span>
-                <a className="text-link" href="#workloads">
-                  View all pods <ArrowRight size={14} />
-                </a>
-              </div>
-            </Panel>
-
-            <Panel
-              action={<a className="text-link" href="#deployments">Refresh <ArrowRight size={14} /></a>}
-              className="workloads-panel"
-              id="deployments"
-              subtitle="Deployments monitored across cluster"
-              title="Deployments"
-            >
-              {deploymentsError && (
-                <ErrorBanner message={`Deployments API error: ${deploymentsError}`} onRetry={fetchDeployments} />
-              )}
-              {deploymentsLoading ? (
-                <LoadingSpinner message="Querying cluster deployments..." />
-              ) : (
-                <div className="table-scroll">
-                  <table className="workload-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Deployment</th>
-                        <th scope="col">Namespace</th>
-                        <th scope="col">Replicas</th>
-                        <th scope="col">Updated</th>
-                        <th scope="col">Strategy</th>
-                        <th scope="col">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredDeployments.map((dep) => {
-                        const isHealthy =
-                          dep.ready_replicas >= dep.desired_replicas && dep.desired_replicas > 0
-                        const tone = isHealthy
-                          ? 'success'
-                          : dep.ready_replicas > 0
-                            ? 'warning'
-                            : 'critical'
-
-                        return (
-                          <tr key={`${dep.namespace}-${dep.name}`}>
-                            <td>
-                              <div className="deployment-name">
-                                <span className="deployment-icon"><Layers size={15} /></span>
-                                <strong title={dep.name}>{dep.name}</strong>
-                              </div>
-                            </td>
-                            <td><span className="namespace-label">{dep.namespace}</span></td>
-                            <td className="pods-cell">{dep.ready_replicas} / {dep.desired_replicas}</td>
-                            <td><span className="resource-value">{dep.updated_replicas}</span></td>
-                            <td><span className="resource-value text-xs">{dep.strategy}</span></td>
-                            <td>
-                              <StatusPill tone={tone}>
-                                {isHealthy ? <CircleCheck size={12} /> : <TriangleAlert size={12} />}
-                                {isHealthy ? 'Healthy' : 'Degraded'}
-                              </StatusPill>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                      {filteredDeployments.length === 0 && (
-                        <tr>
-                          <td className="empty-table" colSpan="6">
-                            {search ? `No deployments match “${search}”.` : 'No deployments discovered.'}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              <div className="table-footer">
-                <span>
-                  Showing {filteredDeployments.length} of {deploymentsData.length} cluster deployments
-                </span>
-                <a className="text-link" href="#deployments">
-                  Deployment explorer <ArrowRight size={14} />
-                </a>
-              </div>
-            </Panel>
-          </div>
-
-          {/* Self-Healing Operations Console & Kill-Switch Deck */}
-          <SelfHealingDeck onRefreshParent={refreshAll} playChirp={playChirp} />
-
-          {/* Bottom Grid: Live AI Operations & Active Incident Management */}
-          <div className="content-grid bottom-grid">
-            {/* 1. AI Operations Panel */}
-            <Panel
-              action={
-                <div className="flex items-center gap-2">
-                  <button
-                    className="action-pill-btn"
-                    onClick={handleExportAllIncidents}
-                    title="Download complete Markdown incident audit report"
-                    type="button"
-                  >
-                    <Download size={13} />
-                    <span>Export Audit</span>
-                  </button>
-                  <button
-                    className="action-pill-btn primary"
-                    disabled={isScanning}
-                    onClick={handleScanCluster}
-                    type="button"
-                  >
-                    <RefreshCw className={isScanning ? 'animate-spin' : ''} size={13} />
-                    <span>Scan Cluster</span>
-                  </button>
-                </div>
+              path="/metrics"
+            />
+            <Route
+              element={
+                <AiOperationsPage
+                  clusterData={clusterData}
+                  handleExportAllIncidents={handleExportAllIncidents}
+                  handleScanCluster={handleScanCluster}
+                  incidentsData={incidentsData}
+                  incidentStats={incidentStats}
+                  isScanning={isScanning}
+                  lastRefreshed={lastRefreshed}
+                  onSelectIncident={setSelectedIncident}
+                  playChirp={playChirp}
+                  topCriticalIncident={topCriticalIncident}
+                />
               }
-              className="ai-panel"
-              id="ai-operations"
-              subtitle="Live cluster incident detection and root-cause intelligence"
-              title="AI Operations"
-            >
-              {/* Incident Metrics Bar */}
-              <div className="insight-metrics mb-3">
-                <div>
-                  <span>Open</span>
-                  <strong className={incidentStats.open > 0 ? 'text-rose-400' : 'text-slate-200'}>
-                    {incidentStats.open}
-                  </strong>
-                </div>
-                <div>
-                  <span>Critical</span>
-                  <strong className={incidentStats.critical > 0 ? 'text-red-400 font-bold' : 'text-slate-200'}>
-                    {incidentStats.critical}
-                  </strong>
-                </div>
-                <div>
-                  <span>Acknowledged</span>
-                  <strong className="text-amber-400">{incidentStats.acknowledged}</strong>
-                </div>
-                <div>
-                  <span>Resolved</span>
-                  <strong className="text-emerald-400">{incidentStats.resolved}</strong>
-                </div>
-              </div>
-
-              {/* Priority Incident AI Diagnosis Preview */}
-              {topCriticalIncident ? (
-                <div className="insight-card">
-                  <div className="insight-icon"><BrainCircuit size={19} /></div>
-                  <div className="insight-content">
-                    <div className="insight-category flex items-center justify-between">
-                      <span>{topCriticalIncident.rule_type}</span>
-                      <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold uppercase ${
-                        topCriticalIncident.severity === 'critical'
-                          ? 'bg-red-950 text-red-300'
-                          : 'bg-amber-950 text-amber-300'
-                      }`}>
-                        {topCriticalIncident.severity}
-                      </span>
-                    </div>
-                    <h3>{topCriticalIncident.title}</h3>
-                    <p className="line-clamp-2">{topCriticalIncident.description}</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-4 text-center text-xs text-slate-400 bg-slate-900/40 rounded-lg border border-slate-800">
-                  <CircleCheck size={20} className="mx-auto text-emerald-400 mb-1.5" />
-                  No open incidents detected. Control plane is fully operational.
-                </div>
-              )}
-
-              {topCriticalIncident && (
-                <button
-                  className="insight-action w-full mt-2 justify-center"
-                  onClick={() => {
-                    setSelectedIncident(topCriticalIncident)
-                    playChirp('click')
-                  }}
-                  type="button"
-                >
-                  <Sparkles size={14} className="text-sky-400" />
-                  Inspect & Diagnose Root Cause <ArrowRight size={15} />
-                </button>
-              )}
-
-              <p className="advisory-note">
-                Root-cause intelligence is advisory only; safe remediation steps require operator authorization.
-              </p>
-            </Panel>
-
-            {/* 2. Active Incidents Panel (Replaces Mock Alerts) */}
-            <Panel
-              action={
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {/* Severity Filter */}
-                  <label className="filter-select">
-                    <span className="sr-only">Filter by Severity</span>
-                    <select
-                      onChange={(e) => setSeverityFilter(e.target.value)}
-                      value={severityFilter}
-                    >
-                      <option value="all">All Severities</option>
-                      <option value="critical">Critical</option>
-                      <option value="high">High</option>
-                      <option value="medium">Medium</option>
-                      <option value="low">Low</option>
-                    </select>
-                    <ChevronDown size={12} />
-                  </label>
-
-                  {/* Status Filter */}
-                  <label className="filter-select">
-                    <span className="sr-only">Filter by Status</span>
-                    <select
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      value={statusFilter}
-                    >
-                      <option value="all">All Statuses</option>
-                      <option value="open">Open</option>
-                      <option value="acknowledged">Acknowledged</option>
-                      <option value="resolved">Resolved</option>
-                    </select>
-                    <ChevronDown size={12} />
-                  </label>
-
-                  {/* Namespace Filter */}
-                  {uniqueNamespaces.length > 0 && (
-                    <label className="filter-select">
-                      <span className="sr-only">Filter by Namespace</span>
-                      <select
-                        onChange={(e) => setNamespaceFilter(e.target.value)}
-                        value={namespaceFilter}
-                      >
-                        <option value="all">All Namespaces</option>
-                        {uniqueNamespaces.map((ns) => (
-                          <option key={ns} value={ns}>{ns}</option>
-                        ))}
-                      </select>
-                      <ChevronDown size={12} />
-                    </label>
-                  )}
-                </div>
+              path="/ai-operations"
+            />
+            <Route
+              element={
+                <SelfHealingPage
+                  clusterData={clusterData}
+                  lastRefreshed={lastRefreshed}
+                  playChirp={playChirp}
+                  refreshAll={refreshAll}
+                />
               }
-              className="alerts-panel"
-              id="incidents"
-              subtitle="Live detected incidents and operational conditions"
-              title="Active Incidents"
-            >
-              {scanNotice && (
-                <div className="p-2 mb-2 bg-sky-950/40 border border-sky-800/60 rounded text-xs text-sky-200 flex items-center justify-between">
-                  <span>{scanNotice}</span>
-                  <button
-                    className="text-slate-400 hover:text-white"
-                    onClick={() => setScanNotice(null)}
-                    type="button"
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-              )}
-
-              {incidentsError && (
-                <ErrorBanner message={`Incidents error: ${incidentsError}`} onRetry={loadIncidents} />
-              )}
-
-              {incidentsLoading ? (
-                <LoadingSpinner message="Querying cluster incidents..." />
-              ) : (
-                <div className="alert-list">
-                  {filteredIncidents.slice(0, 8).map((inc) => {
-                    const isCrit = inc.severity === 'critical'
-                    return (
-                      <div
-                        className={`alert-item clickable severity-${inc.severity} status-${inc.status}`}
-                        key={inc.id}
-                        onClick={() => setSelectedIncident(inc)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            setSelectedIncident(inc)
-                          }
-                        }}
-                      >
-                        <div className={`alert-symbol ${isCrit ? 'critical' : 'warning'}`}>
-                          <TriangleAlert size={16} />
-                        </div>
-                        <div className="alert-copy">
-                          <div className="alert-title-row">
-                            <strong title={inc.title}>{inc.title}</strong>
-                            <StatusPill tone={inc.status === 'resolved' ? 'success' : isCrit ? 'critical' : 'warning'}>
-                              {inc.status}
-                            </StatusPill>
-                            {inc.occurrence_count > 1 && (
-                              <span className="incident-count-chip">
-                                {inc.occurrence_count}x
-                              </span>
-                            )}
-                          </div>
-                          <div className="alert-meta">
-                            <span>{inc.namespace || 'cluster'}</span>
-                            <span className="meta-separator">·</span>
-                            <span>{inc.resource_type}/{inc.resource_name}</span>
-                            <span className="meta-separator">·</span>
-                            <span>{new Date(inc.last_seen_at).toLocaleTimeString()}</span>
-                          </div>
-                        </div>
-                        <ChevronRight aria-hidden="true" className="row-chevron" size={17} />
-                      </div>
-                    )
-                  })}
-                  {filteredIncidents.length === 0 && (
-                    <div className="p-6 text-center text-xs text-slate-400">
-                      No incidents match current filters.
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="alerts-summary">
-                <span>
-                  <span className="severity-dot critical-dot" /> {incidentStats.critical} critical
-                </span>
-                <span>
-                  <span className="severity-dot warning-dot" /> {incidentStats.high} high
-                </span>
-                <span className="alerts-summary-total">
-                  Showing {filteredIncidents.length} of {incidentsData.length} incidents
-                </span>
-              </div>
-            </Panel>
-
-            {/* 3. System Activity Stream */}
-            <Panel
-              action={<span className="activity-period">STATUS</span>}
-              className="activity-panel"
-              id="activity"
-              subtitle="Operations audit stream"
-              title="System activity"
-            >
-              <div className="activity-list">
-                {activities.map((item) => {
-                  const Icon = item.icon
-                  return (
-                    <div className="activity-item" key={item.id}>
-                      <div className={`activity-icon ${item.tone}`}><Icon size={15} /></div>
-                      <div className="activity-copy">
-                        <strong>{item.title}</strong>
-                        <span>{item.detail}</span>
-                      </div>
-                      <span className="activity-time"><Clock3 size={12} /> {item.time}</span>
-                    </div>
-                  )
-                })}
-              </div>
-              <div className="table-footer">
-                <span>Auto-refresh active (30s interval)</span>
-                <span className="text-xs text-slate-400">Sync status: OK</span>
-              </div>
-            </Panel>
-          </div>
+              path="/self-healing"
+            />
+            <Route
+              element={
+                <AlertsPage
+                  clusterData={clusterData}
+                  filteredIncidents={filteredIncidents}
+                  handleScanCluster={handleScanCluster}
+                  incidentsData={incidentsData}
+                  incidentsError={incidentsError}
+                  incidentsLoading={incidentsLoading}
+                  incidentStats={incidentStats}
+                  isScanning={isScanning}
+                  lastRefreshed={lastRefreshed}
+                  loadIncidents={loadIncidents}
+                  namespaceFilter={namespaceFilter}
+                  onSelectIncident={setSelectedIncident}
+                  playChirp={playChirp}
+                  scanNotice={scanNotice}
+                  setNamespaceFilter={setNamespaceFilter}
+                  setScanNotice={setScanNotice}
+                  setSeverityFilter={setSeverityFilter}
+                  setStatusFilter={setStatusFilter}
+                  severityFilter={severityFilter}
+                  statusFilter={statusFilter}
+                  uniqueNamespaces={uniqueNamespaces}
+                />
+              }
+              path="/alerts"
+            />
+            <Route
+              element={
+                <CicdMissionControlPage
+                  clusterData={clusterData}
+                  lastRefreshed={lastRefreshed}
+                />
+              }
+              path="/cicd"
+            />
+            <Route
+              element={
+                <SecurityOperationsPage
+                  clusterData={clusterData}
+                  incidentsData={incidentsData}
+                  lastRefreshed={lastRefreshed}
+                  podsData={podsData}
+                />
+              }
+              path="/security"
+            />
+            <Route
+              element={
+                <ActivityLogsPage
+                  activities={activities}
+                  clusterData={clusterData}
+                  isRefreshing={isRefreshing}
+                  lastRefreshed={lastRefreshed}
+                  latencyMs={latencyMs}
+                  refreshAll={refreshAll}
+                  refreshInterval={refreshInterval}
+                />
+              }
+              path="/activity"
+            />
+            <Route
+              element={
+                <SettingsPage
+                  clusterData={clusterData}
+                  currentTheme={currentTheme}
+                  lastRefreshed={lastRefreshed}
+                  omegaSettings={omegaSettings}
+                  onReplayBoot={() => setShowBoot(true)}
+                  setCurrentTheme={setCurrentTheme}
+                  updateOmegaSettings={updateOmegaSettings}
+                />
+              }
+              path="/settings"
+            />
+            <Route element={<Navigate replace to="/" />} path="*" />
+          </Routes>
 
           <footer className="dashboard-footer">
             <span><span className="footer-status-dot" /> Kubernetes cluster connected</span>
@@ -1354,6 +923,31 @@ ${incidentsData.map((inc, i) => `### ${i + 1}. [${inc.severity.toUpperCase()}] $
           onIncidentUpdated={handleIncidentUpdated}
         />
       )}
+
+      {/* Floating AI Copilot Launcher & Drawer */}
+      <button
+        type="button"
+        className="omega-copilot-fab"
+        onClick={() => {
+          voiceEngine.unlockAudio()
+          setCopilotOpen(true)
+        }}
+        title="Open SENTINEL Floating AI Copilot"
+      >
+        <i className="bi bi-stars" />
+        <span>SENTINEL Copilot</span>
+      </button>
+
+      <FloatingAiCopilot
+        clusterData={clusterData}
+        incidents={incidentsData}
+        isScanning={isScanning}
+        onHide={() => setCopilotOpen(false)}
+        onScanCluster={handleScanCluster}
+        onSelectIncident={setSelectedIncident}
+        show={copilotOpen}
+        topCriticalIncident={topCriticalIncident}
+      />
 
       {/* Global Command Center HUD (Ctrl+K) */}
       <CommandPalette

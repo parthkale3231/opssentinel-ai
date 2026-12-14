@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
-from app.api import cluster, incidents, metrics, nodes, remediations, workloads
+from app.api import ai, cluster, incidents, metrics, nodes, remediations, workloads
 from app.db.database import init_db
 from app.monitoring.metrics import (
     HTTP_ERROR_COUNT,
@@ -85,4 +85,5 @@ app.include_router(nodes.router, prefix="/api/v1")
 app.include_router(workloads.router, prefix="/api/v1")
 app.include_router(metrics.router, prefix="/api/v1")
 app.include_router(incidents.router, prefix="/api/v1")
+app.include_router(ai.router, prefix="/api/v1")
 app.include_router(remediations.router)

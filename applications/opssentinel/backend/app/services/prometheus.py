@@ -109,27 +109,27 @@ def get_cluster_metrics_overview() -> dict[str, Any]:
             "memory_percent": None,
         }
 
-    # Query cluster CPU: 100 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100
-    cpu_query = '100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)'
+    # Query normalized cluster CPU (divides idle by total CPU rate to prevent VM clock-skew negatives)
+    cpu_query = 'clamp((1 - (sum(rate(node_cpu_seconds_total{mode="idle"}[5m])) / sum(rate(node_cpu_seconds_total[5m])))) * 100, 0, 100)'
     cpu_res = query_instant(cpu_query)
     cpu_percent = None
     if cpu_res.get("success"):
         results = cpu_res.get("data", {}).get("result", [])
         if results and len(results) > 0:
             try:
-                cpu_percent = round(float(results[0]["value"][1]), 1)
+                cpu_percent = max(0.0, min(100.0, round(float(results[0]["value"][1]), 1)))
             except (ValueError, IndexError, TypeError):
                 pass
 
     # Query cluster Memory: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100
-    mem_query = '(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100'
+    mem_query = 'clamp((1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100, 0, 100)'
     mem_res = query_instant(mem_query)
     memory_percent = None
     if mem_res.get("success"):
         results = mem_res.get("data", {}).get("result", [])
         if results and len(results) > 0:
             try:
-                memory_percent = round(float(results[0]["value"][1]), 1)
+                memory_percent = max(0.0, min(100.0, round(float(results[0]["value"][1]), 1)))
             except (ValueError, IndexError, TypeError):
                 pass
 
@@ -210,8 +210,8 @@ def get_historical_metrics(range_str: str = "24h") -> dict[str, Any]:
     now = time.time()
     start = now - config["seconds"]
 
-    cpu_query = '100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)'
-    mem_query = '(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100'
+    cpu_query = 'clamp((1 - (sum(rate(node_cpu_seconds_total{mode="idle"}[5m])) / sum(rate(node_cpu_seconds_total[5m])))) * 100, 0, 100)'
+    mem_query = 'clamp((1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100, 0, 100)'
 
     cpu_res = query_range(cpu_query, start, now, config["step"])
     mem_res = query_range(mem_query, start, now, config["step"])
@@ -225,7 +225,7 @@ def get_historical_metrics(range_str: str = "24h") -> dict[str, Any]:
                 t_int = int(ts)
                 label = datetime.datetime.fromtimestamp(t_int, tz=datetime.timezone.utc).strftime(config["format"])
                 try:
-                    cpu_v = round(float(val), 1)
+                    cpu_v = max(0.0, min(100.0, round(float(val), 1)))
                 except ValueError:
                     cpu_v = 0.0
                 time_points.setdefault(t_int, {"time": label, "cpu": cpu_v, "memory": 0.0})["cpu"] = cpu_v
@@ -237,7 +237,7 @@ def get_historical_metrics(range_str: str = "24h") -> dict[str, Any]:
                 t_int = int(ts)
                 label = datetime.datetime.fromtimestamp(t_int, tz=datetime.timezone.utc).strftime(config["format"])
                 try:
-                    mem_v = round(float(val), 1)
+                    mem_v = max(0.0, min(100.0, round(float(val), 1)))
                 except ValueError:
                     mem_v = 0.0
                 time_points.setdefault(t_int, {"time": label, "cpu": 0.0, "memory": mem_v})["memory"] = mem_v

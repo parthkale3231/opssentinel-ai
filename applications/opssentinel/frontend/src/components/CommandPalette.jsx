@@ -59,6 +59,18 @@ export default function CommandPalette({
       },
     },
     {
+      id: 'theme-omega',
+      category: 'Theme',
+      title: 'Switch Theme: Project OMEGA',
+      subtitle: 'Holographic deep-space cyan & electric blue command center',
+      icon: Palette,
+      active: currentTheme === 'omega',
+      action: () => {
+        onSetTheme('omega')
+        onClose()
+      },
+    },
+    {
       id: 'theme-obsidian',
       category: 'Theme',
       title: 'Switch Theme: Obsidian Void',
@@ -103,6 +115,18 @@ export default function CommandPalette({
       active: currentTheme === 'quantum',
       action: () => {
         onSetTheme('quantum')
+        onClose()
+      },
+    },
+    {
+      id: 'theme-light',
+      category: 'Theme',
+      title: 'Switch Theme: Daylight Crisp',
+      subtitle: 'Clean high-contrast light workspace for bright environments',
+      icon: Palette,
+      active: currentTheme === 'light',
+      action: () => {
+        onSetTheme('light')
         onClose()
       },
     },
@@ -158,6 +182,105 @@ export default function CommandPalette({
       icon: Layers,
       action: () => {
         onNavigate('Workloads')
+        onClose()
+      },
+    },
+    {
+      id: 'nav-cluster',
+      category: 'Navigation',
+      title: 'Go to Cluster Health & Nodes',
+      subtitle: 'Node capacity, roles, and cluster health score',
+      icon: Server,
+      action: () => {
+        onNavigate('Cluster')
+        onClose()
+      },
+    },
+    {
+      id: 'nav-metrics',
+      category: 'Navigation',
+      title: 'Go to Prometheus Metrics',
+      subtitle: 'CPU/Memory history and per-pod container usage',
+      icon: Activity,
+      action: () => {
+        onNavigate('Metrics')
+        onClose()
+      },
+    },
+    {
+      id: 'nav-alerts',
+      category: 'Navigation',
+      title: 'Go to Active Alerts',
+      subtitle: 'Triage, filter, and diagnose Kubernetes incidents',
+      icon: ShieldAlert,
+      action: () => {
+        onNavigate('Alerts')
+        onClose()
+      },
+    },
+    {
+      id: 'nav-ai-ops',
+      category: 'Navigation',
+      title: 'Go to AI Operations',
+      subtitle: 'Root-cause diagnosis spotlight and scan controls',
+      icon: Zap,
+      action: () => {
+        onNavigate('AI Operations')
+        onClose()
+      },
+    },
+    {
+      id: 'nav-activity',
+      category: 'Navigation',
+      title: 'Go to Activity Logs',
+      subtitle: 'Operations audit stream and sync status',
+      icon: Activity,
+      action: () => {
+        onNavigate('Activity Logs')
+        onClose()
+      },
+    },
+    {
+      id: 'nav-infra',
+      category: 'Navigation',
+      title: 'Go to Infrastructure Universe',
+      subtitle: 'Declared Terraform AWS DAG and live cluster mapping',
+      icon: Server,
+      action: () => {
+        onNavigate('Infrastructure')
+        onClose()
+      },
+    },
+    {
+      id: 'nav-cicd',
+      category: 'Navigation',
+      title: 'Go to CI/CD Mission Control',
+      subtitle: 'GitHub Actions, Jenkinsfile, and ArgoCD GitOps flow',
+      icon: Zap,
+      action: () => {
+        onNavigate('CI/CD')
+        onClose()
+      },
+    },
+    {
+      id: 'nav-security',
+      category: 'Navigation',
+      title: 'Go to Security Operations',
+      subtitle: 'Container integrity, RBAC, and kill-switch posture',
+      icon: ShieldAlert,
+      action: () => {
+        onNavigate('Security')
+        onClose()
+      },
+    },
+    {
+      id: 'nav-settings',
+      category: 'Navigation',
+      title: 'Go to System Settings',
+      subtitle: 'Graphics presets, SENTINEL voice profiles, and boot sequence',
+      icon: Palette,
+      action: () => {
+        onNavigate('Settings')
         onClose()
       },
     },

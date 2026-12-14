@@ -1,12 +1,17 @@
+import { Link, NavLink } from 'react-router-dom'
 import {
   Activity,
   Bell,
   Box,
   BrainCircuit,
   Gauge,
+  GitBranch,
+  Globe,
   LayoutDashboard,
   Network,
   Server,
+  Settings,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Volume2,
@@ -15,18 +20,21 @@ import {
 } from 'lucide-react'
 
 const navigation = [
-  { label: 'Overview', href: '#overview', icon: LayoutDashboard },
-  { label: 'Cluster', href: '#cluster', icon: Network },
-  { label: 'Workloads', href: '#workloads', icon: Box },
-  { label: 'Metrics', href: '#metrics', icon: Gauge },
-  { label: 'AI Operations', href: '#ai-operations', icon: BrainCircuit },
-  { label: 'Self-Healing', href: '#self-healing', icon: ShieldAlert },
-  { label: 'Alerts', href: '#incidents', icon: Bell },
-  { label: 'Activity Logs', href: '#activity', icon: Activity },
+  { label: 'Overview', to: '/', icon: LayoutDashboard },
+  { label: 'Infrastructure', to: '/infrastructure', icon: Globe },
+  { label: 'Cluster', to: '/cluster', icon: Network },
+  { label: 'Workloads', to: '/workloads', icon: Box },
+  { label: 'Metrics', to: '/metrics', icon: Gauge },
+  { label: 'AI Operations', to: '/ai-operations', icon: BrainCircuit },
+  { label: 'Self-Healing', to: '/self-healing', icon: ShieldAlert },
+  { label: 'Alerts', to: '/alerts', icon: Bell },
+  { label: 'CI/CD', to: '/cicd', icon: GitBranch },
+  { label: 'Security', to: '/security', icon: Shield },
+  { label: 'Activity Logs', to: '/activity', icon: Activity },
+  { label: 'Settings', to: '/settings', icon: Settings },
 ]
 
 function Sidebar({
-  activeItem,
   isOpen,
   onClose,
   onNavigate,
@@ -43,10 +51,12 @@ function Sidebar({
   const k8sVersion = clusterData?.version || 'v1.36.1'
 
   const themeList = [
+    { id: 'omega', name: 'OMEGA', icon: '⚡' },
     { id: 'obsidian', name: 'Obsidian', icon: '🌌' },
     { id: 'tokyo', name: 'Tokyo', icon: '🌆' },
     { id: 'terminal', name: 'Matrix', icon: '📟' },
     { id: 'quantum', name: 'Quantum', icon: '⚛️' },
+    { id: 'light', name: 'Light', icon: '☀️' },
   ]
 
   return (
@@ -59,13 +69,13 @@ function Sidebar({
         type="button"
       />
       <aside aria-label="Primary navigation" className={`sidebar ${isOpen ? 'sidebar-open' : ''}`}>
-        <a aria-label="OpsSentinel AI home" className="brand" href="#overview" onClick={() => onNavigate('Overview')}>
+        <Link aria-label="OpsSentinel AI home" className="brand" to="/" onClick={() => { if (onNavigate) onNavigate('Overview'); onClose() }}>
           <span className="brand-mark"><ShieldCheck aria-hidden="true" size={21} /></span>
           <span className="brand-copy">
             <strong>OpsSentinel</strong>
             <small>AI OPERATIONS</small>
           </span>
-        </a>
+        </Link>
 
         {/* Quick Command Palette Button */}
         <button
@@ -89,23 +99,22 @@ function Sidebar({
         <nav className="primary-nav">
           {navigation.map((item) => {
             const Icon = item.icon
-            const active = activeItem === item.label
             const badgeCount = item.label === 'Alerts' ? openIncidentsCount : null
             return (
-              <a
-                aria-current={active ? 'page' : undefined}
-                className={`nav-link ${active ? 'active' : ''}`}
-                href={item.href}
+              <NavLink
+                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                end={item.to === '/'}
                 key={item.label}
                 onClick={() => {
-                  onNavigate(item.label)
+                  if (onNavigate) onNavigate(item.label)
                   onClose()
                 }}
+                to={item.to}
               >
                 <Icon aria-hidden="true" size={18} />
                 <span>{item.label}</span>
                 {badgeCount > 0 && <span className="nav-badge pulse">{badgeCount}</span>}
-              </a>
+              </NavLink>
             )
           })}
         </nav>

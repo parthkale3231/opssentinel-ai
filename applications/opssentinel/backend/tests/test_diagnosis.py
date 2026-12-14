@@ -256,3 +256,79 @@ def test_api_diagnosis_endpoints(client, test_db):
     # 5. Non-existent incident -> 404
     bad_resp = client.post("/api/v1/incidents/inc-fake/diagnose")
     assert bad_resp.status_code == 404
+
+
+def test_gemini_diagnosis_with_api_key_override(client, test_db):
+    diagnosis_engine.clear_runtime_ai_config()
+    inc = incident_repository.create_incident(
+        fingerprint="fp-gemini-diag",
+        title="OOMKilled checkout worker",
+        description="Container exited with code 137",
+        severity="critical",
+        resource_type="pod",
+        resource_name="checkout-worker-9f",
+        rule_type="container_oomkilled",
+        evidence={"reason": "OOMKilled", "exit_code": 137, "restarts": 4},
+        namespace="prod",
+        custom_path=test_db,
+    )
+    inc_id = inc["id"]
+
+    # Without any env/runtime/header API key, require_ai=true fails explicitly with 502
+    with (
+        patch.object(diagnosis_engine.settings, "gemini_api_key", None),
+        patch.object(diagnosis_engine.settings, "ai_api_key", None),
+    ):
+        missing_resp = client.post(f"/api/v1/incidents/{inc_id}/diagnose?require_ai=true")
+        assert missing_resp.status_code == 502
+
+        mock_gemini_json = """```json
+        {
+          "probable_root_cause": "Likely caused by JVM heap exceeding the pod memory limit (exit code 137 OOMKilled).",
+          "evidence_summary": ["Exit code 137 (SIGKILL from kernel OOM killer)", "4 container restarts"],
+          "impact_and_risk": "Critical service disruption for checkout worker requests.",
+          "investigation_steps": ["kubectl describe pod -n prod checkout-worker-9f", "kubectl top pod -n prod"],
+          "recommended_remediation": ["Increase memory limits or tune JVM -Xmx below container limit."],
+          "confidence_score": 93
+        }
+        ```"""
+
+        with patch("app.services.diagnosis_engine._call_gemini_generate", return_value=mock_gemini_json):
+            resp = client.post(
+                f"/api/v1/incidents/{inc_id}/diagnose?refresh=true&require_ai=true",
+                headers={"X-Gemini-Api-Key": "AIzaTestKey123456789", "X-Gemini-Model": "gemini-3.5-flash-lite"},
+            )
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["provider"] == "gemini:gemini-3.5-flash-lite"
+            assert body["confidence_score"] == 93
+            assert "OOMKilled" in body["probable_root_cause"]
+
+
+def test_ai_config_endpoints_mask_key(client):
+    diagnosis_engine.clear_runtime_ai_config()
+    with (
+        patch.object(diagnosis_engine.settings, "gemini_api_key", None),
+        patch.object(diagnosis_engine.settings, "ai_api_key", None),
+    ):
+        with patch(
+            "app.services.diagnosis_engine.verify_gemini_key",
+            return_value={"verified": True, "model": "gemini-3.5-flash-lite", "display_name": "gemini-3.5-flash-lite"},
+        ):
+            save_resp = client.post(
+                "/api/v1/ai/config",
+                json={"api_key": "AIzaSySecretKey9876", "model": "gemini-3.5-flash-lite", "verify": True},
+            )
+            assert save_resp.status_code == 200
+            saved = save_resp.json()
+            assert saved["configured"] is True
+            assert saved["masked_key"] == "AIza...9876"
+            assert "SecretKey" not in str(saved)
+
+        get_resp = client.get("/api/v1/ai/config")
+        assert get_resp.status_code == 200
+        assert get_resp.json()["configured"] is True
+
+        del_resp = client.delete("/api/v1/ai/config")
+        assert del_resp.status_code == 200
+        assert del_resp.json()["configured"] is False

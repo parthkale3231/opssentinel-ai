@@ -351,7 +351,7 @@ export default function SelfHealingDeck({ onRefreshParent, playChirp }) {
         {/* Left Side: Remediation Plans Explorer */}
         <div className="sh-plans-panel">
           <div className="sh-panel-header">
-            <div className="flex items-center gap-2">
+            <div className="d-flex align-items-center gap-2">
               <Terminal size={17} className="text-sky-400" />
               <h3>Remediation Plans & Policy Decisions</h3>
             </div>
@@ -436,7 +436,7 @@ export default function SelfHealingDeck({ onRefreshParent, playChirp }) {
                           <ul className="sh-safety-list">
                             {plan.safety_checks?.map((check, idx) => (
                               <li key={idx}>
-                                <Check size={12} className="text-emerald-400 shrink-0" />
+                                <Check size={12} className="text-emerald-400 flex-shrink-0" />
                                 <span>{check}</span>
                               </li>
                             ))}
@@ -513,7 +513,7 @@ export default function SelfHealingDeck({ onRefreshParent, playChirp }) {
         {/* Right Side: Live Remediation Audit Trail */}
         <div className="sh-audit-panel">
           <div className="sh-panel-header">
-            <div className="flex items-center gap-2">
+            <div className="d-flex align-items-center gap-2">
               <ShieldAlert size={17} className="text-emerald-400" />
               <h3>Remediation Audit Trail</h3>
             </div>
@@ -528,13 +528,13 @@ export default function SelfHealingDeck({ onRefreshParent, playChirp }) {
           ) : (
             <div className="sh-audit-timeline">
               {auditLogs.map((log) => {
-                let badgeClass = 'text-cyan-400 border-cyan-500/30'
+                let badgeClass = 'audit-badge-info'
                 if (log.event_type.includes('fail') || log.event_type.includes('reject') || log.event_type.includes('kill_switch')) {
-                  badgeClass = 'text-rose-400 border-rose-500/30 bg-rose-500/10'
+                  badgeClass = 'audit-badge-danger'
                 } else if (log.event_type.includes('pass') || log.event_type.includes('success') || log.event_type.includes('resolve')) {
-                  badgeClass = 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10'
+                  badgeClass = 'audit-badge-success'
                 } else if (log.event_type.includes('approve') || log.event_type.includes('start')) {
-                  badgeClass = 'text-amber-400 border-amber-500/30 bg-amber-500/10'
+                  badgeClass = 'audit-badge-warning'
                 }
 
                 return (

@@ -12,8 +12,9 @@ class Settings(BaseSettings):
     incident_restart_threshold: int = 5
     ai_provider: str = "deterministic"
     ai_api_key: str | None = None
-    ai_model: str = "gemini-1.5-flash"
-    ai_timeout_seconds: float = 10.0
+    gemini_api_key: str | None = None
+    ai_model: str = "gemini-3.5-flash-lite"
+    ai_timeout_seconds: float = 30.0
     autonomous_remediation_enabled: bool = False
     autonomous_emergency_kill_switch: bool = False
     max_autonomous_actions_per_hour: int = 5
