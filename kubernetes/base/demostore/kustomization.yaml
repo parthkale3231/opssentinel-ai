@@ -3,7 +3,7 @@ kind: Kustomization
 namespace: opssentinel
 resources:
   - namespace.yaml
-  - postgres-secret.yaml
+  # demostore-db-secret (postgres-secret.yaml) is provisioned out-of-band / via External Secrets
   - postgres-pvc.yaml
   - postgres-deployment.yaml
   - postgres-service.yaml

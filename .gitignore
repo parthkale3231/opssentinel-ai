@@ -98,6 +98,7 @@ secret.yaml
 secret.yml
 *secret*.yaml
 *secret*.yml
+!kubernetes/helm/demostore/templates/secret.yaml
 .env.*
 .grafana-credentials
 !.env.example

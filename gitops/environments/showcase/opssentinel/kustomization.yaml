@@ -21,6 +21,23 @@ patches:
       - op: replace
         path: /spec/replicas
         value: 2
+  - target:
+      kind: ClusterRole
+      name: opssentinel-cluster-reader
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: opssentinel-showcase-cluster-reader
+  - target:
+      kind: ClusterRoleBinding
+      name: opssentinel-cluster-reader-binding
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: opssentinel-showcase-cluster-reader-binding
+      - op: replace
+        path: /roleRef/name
+        value: opssentinel-showcase-cluster-reader
 
 labels:
   - pairs:

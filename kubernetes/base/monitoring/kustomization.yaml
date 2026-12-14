@@ -12,7 +12,7 @@ resources:
   - prometheus-service.yaml
   - kube-state-metrics.yaml
   - node-exporter.yaml
-  - grafana-secret.yaml
+  # grafana-admin-secret (grafana-secret.yaml) is provisioned out-of-band
   - grafana-provisioning-configmap.yaml
   - grafana-dashboards-configmap.yaml
   - grafana-deployment.yaml

@@ -284,7 +284,7 @@ kubectl cluster-info --context kind-opssentinel
 | **1** | **AWS Infrastructure & Terraform** | ✅ Completed | 5 modules, dev & showcase envs, EKS 1.36, AL2023, Checkov validated |
 | **2** | **DemoStore Application** | ✅ Completed | FastAPI product/order APIs, PostgreSQL, Alembic migrations, health checks, Prometheus metrics, Docker Compose; 8 tests passing |
 | **3** | **Kubernetes & Workloads** | ✅ Completed | Local Kind workloads, dev security controls, database restore, and Calico NetworkPolicy enforcement verified. |
-| **4** | **CI/CD & GitOps** | 🔄 In Progress | Jenkins multibranch pipeline and ArgoCD Application configurations |
+| **4** | **CI/CD & GitOps** | ✅ Completed (Local & CI) | GitHub Actions (`validate`, `demostore-ci`, `opssentinel-ci`), declarative `Jenkinsfile`, and ArgoCD syncing `opssentinel-dev` & `opssentinel-rbac` on Kind |
 | **5** | **Monitoring & Observability** | ✅ Completed | Prometheus v2.51, Grafana v10.4, Node Exporter, Kube-State-Metrics; 10/10 scrape targets UP; 8 alert rules; 5 provisioned dashboards; 10Gi Bound PVC |
 | **6** | **Incident Management Engine** | ✅ Completed | FastAPI engine, automated cluster scanning, fingerprint deduplication, acknowledgment and resolution API |
 | **7** | **AI Diagnosis Engine** | ✅ Completed | Root cause explanation, structured evidence synthesis, 92% confidence scoring, remediation recommendations |
