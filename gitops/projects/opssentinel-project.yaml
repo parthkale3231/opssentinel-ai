@@ -1,0 +1,34 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: opssentinel
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: OpsSentinel AI GitOps Project for DemoStore, OpsSentinel Platform, RBAC, and Observability
+  sourceRepos:
+    - https://github.com/parthkale3231/opssentinel-ai.git
+  destinations:
+    - namespace: opssentinel
+      server: https://kubernetes.default.svc
+    - namespace: opssentinel-dev
+      server: https://kubernetes.default.svc
+    - namespace: opssentinel-showcase
+      server: https://kubernetes.default.svc
+    - namespace: opssentinel-lab
+      server: https://kubernetes.default.svc
+    - namespace: monitoring
+      server: https://kubernetes.default.svc
+    - namespace: argocd
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"

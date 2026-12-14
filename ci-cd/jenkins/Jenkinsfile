@@ -1,0 +1,196 @@
+pipeline {
+  agent any
+
+  options {
+    buildDiscards(logRotator(numToKeepStr: '15'))
+    timestamps()
+    disableConcurrentBuilds()
+  }
+
+  parameters {
+    choice(name: 'ENVIRONMENT', choices: ['dev', 'showcase'], description: 'Target GitOps environment overlay')
+    booleanParam(name: 'PUSH_TO_ECR', defaultValue: false, description: 'Push scanned images to Amazon ECR (requires AWS IAM role / OIDC)')
+    booleanParam(name: 'UPDATE_GITOPS', defaultValue: false, description: 'Commit updated immutable image tags to GitOps overlay')
+    booleanParam(name: 'RUN_SONARQUBE', defaultValue: false, description: 'Run SonarQube static code analysis when server is configured')
+  }
+
+  environment {
+    AWS_REGION       = 'ap-south-1'
+    ECR_REGISTRY     = credentials('aws-ecr-registry')
+    DEMOSTORE_REPO   = 'opssentinel-dev/demostore'
+    OPSSENTINEL_REPO = 'opssentinel-dev/opssentinel'
+    FRONTEND_REPO    = 'opssentinel-dev/opssentinel-frontend'
+    GIT_SHA_SHORT    = "${env.GIT_COMMIT ? env.GIT_COMMIT.take(7) : 'local'}"
+    IMAGE_TAG        = "${env.BUILD_NUMBER}-${env.GIT_SHA_SHORT}"
+  }
+
+  stages {
+    stage('Source Checkout') {
+      steps {
+        checkout scm
+        sh 'git rev-parse --short HEAD'
+      }
+    }
+
+    stage('Unit Tests & Frontend Build') {
+      parallel {
+        stage('DemoStore Backend Tests') {
+          steps {
+            dir('applications/demostore/backend') {
+              sh '''
+                python3 -m venv .venv-ci
+                .venv-ci/bin/pip install --upgrade pip
+                .venv-ci/bin/pip install -r requirements.txt
+                DATABASE_URL=sqlite:////tmp/demostore-jenkins.db .venv-ci/bin/python -m pytest tests/ -v
+                rm -rf .venv-ci
+              '''
+            }
+          }
+        }
+
+        stage('OpsSentinel Backend Tests') {
+          steps {
+            dir('applications/opssentinel/backend') {
+              sh '''
+                python3 -m venv .venv-ci
+                .venv-ci/bin/pip install --upgrade pip
+                .venv-ci/bin/pip install -r requirements-dev.txt
+                .venv-ci/bin/python -m pytest tests/ -v
+                rm -rf .venv-ci
+              '''
+            }
+          }
+        }
+
+        stage('OpsSentinel Frontend Lint & Build') {
+          steps {
+            dir('applications/opssentinel/frontend') {
+              sh '''
+                npm ci
+                npm run lint
+                npm run build
+              '''
+            }
+          }
+        }
+      }
+    }
+
+    stage('IaC & Filesystem Security Scan') {
+      parallel {
+        stage('Terraform Format & Validate') {
+          steps {
+            sh '''
+              terraform fmt -check -recursive infrastructure/
+              terraform -chdir=infrastructure/terraform/environments/${ENVIRONMENT} init -backend=false
+              terraform -chdir=infrastructure/terraform/environments/${ENVIRONMENT} validate
+            '''
+          }
+        }
+
+        stage('Trivy Filesystem Scan') {
+          steps {
+            sh '''
+              trivy fs . \
+                --skip-dirs applications/opssentinel/frontend/node_modules,applications/opssentinel/backend/.venv \
+                --severity CRITICAL,HIGH \
+                --ignore-unfixed \
+                --exit-code 1
+            '''
+          }
+        }
+
+        stage('SonarQube Analysis') {
+          when {
+            expression { return params.RUN_SONARQUBE }
+          }
+          steps {
+            withSonarQubeEnv('SonarQube') {
+              sh '''
+                sonar-scanner \
+                  -Dsonar.projectKey=opssentinel-ai \
+                  -Dsonar.sources=applications/demostore/backend/app,applications/opssentinel/backend/app,applications/opssentinel/frontend/src \
+                  -Dsonar.exclusions=**/node_modules/**,**/.venv/**,**/dist/**
+              '''
+            }
+          }
+        }
+      }
+    }
+
+    stage('Build & Scan Container Images') {
+      steps {
+        sh '''
+          docker build -t demostore:${IMAGE_TAG} applications/demostore/backend
+          docker build -t opssentinel-backend:${IMAGE_TAG} applications/opssentinel/backend
+          docker build -t opssentinel-frontend:${IMAGE_TAG} applications/opssentinel/frontend
+
+          trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 demostore:${IMAGE_TAG}
+          trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 opssentinel-backend:${IMAGE_TAG}
+          trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 opssentinel-frontend:${IMAGE_TAG}
+        '''
+      }
+    }
+
+    stage('Authenticate & Push to Amazon ECR') {
+      when {
+        expression { return params.PUSH_TO_ECR }
+      }
+      steps {
+        withAWS(role: env.AWS_ROLE_ARN, region: env.AWS_REGION) {
+          sh '''
+            aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${ECR_REGISTRY}
+
+            for pair in \
+              "demostore:${DEMOSTORE_REPO}" \
+              "opssentinel-backend:${OPSSENTINEL_REPO}" \
+              "opssentinel-frontend:${FRONTEND_REPO}"; do
+              local_img="${pair%%:*}"
+              ecr_repo="${pair##*:}"
+              full_ref="${ECR_REGISTRY}/${ecr_repo}:${IMAGE_TAG}"
+              docker tag "${local_img}:${IMAGE_TAG}" "${full_ref}"
+              docker push "${full_ref}"
+              docker inspect --format='{{index .RepoDigests 0}}' "${full_ref}" | tee -a image-digests.txt
+            done
+          '''
+        }
+        archiveArtifacts artifacts: 'image-digests.txt', allowEmptyArchive: true
+      }
+    }
+
+    stage('Update GitOps Environment') {
+      when {
+        expression { return params.UPDATE_GITOPS }
+      }
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'github-gitops-token', usernameVariable: 'GIT_USER', passwordVariable: 'GIT_TOKEN')]) {
+          sh '''
+            git config user.name "jenkins-gitops-bot"
+            git config user.email "jenkins-ci@opssentinel.local"
+            sed -i "s|newTag: .* # demostore-api-tag|newTag: ${IMAGE_TAG} # demostore-api-tag|g" gitops/environments/${ENVIRONMENT}/kustomization.yaml
+            sed -i "s|newTag: .* # opssentinel-backend-tag|newTag: ${IMAGE_TAG} # opssentinel-backend-tag|g" gitops/environments/${ENVIRONMENT}/kustomization.yaml
+            sed -i "s|newTag: .* # opssentinel-frontend-tag|newTag: ${IMAGE_TAG} # opssentinel-frontend-tag|g" gitops/environments/${ENVIRONMENT}/kustomization.yaml
+
+            if ! git diff --quiet; then
+              git add gitops/environments/${ENVIRONMENT}/kustomization.yaml
+              git commit -m "chore(gitops): release ${IMAGE_TAG} to ${ENVIRONMENT} [skip ci]"
+              git push https://${GIT_USER}:${GIT_TOKEN}@github.com/parthkale3231/opssentinel-ai.git HEAD:main
+            fi
+          '''
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      cleanWs()
+    }
+    success {
+      echo "OpsSentinel AI CI/CD Pipeline succeeded for tag ${IMAGE_TAG} (${params.ENVIRONMENT})"
+    }
+    failure {
+      echo "OpsSentinel AI CI/CD Pipeline failed. Inspect stage logs and Trivy/pytest reports."
+    }
+  }
+}

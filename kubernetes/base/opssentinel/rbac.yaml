@@ -1,0 +1,30 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: opssentinel-cluster-reader
+  labels:
+    app.kubernetes.io/name: opssentinel-backend
+    app.kubernetes.io/part-of: opssentinel
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "pods", "events", "namespaces", "services"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "statefulsets", "daemonsets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: opssentinel-cluster-reader-binding
+  labels:
+    app.kubernetes.io/name: opssentinel-backend
+    app.kubernetes.io/part-of: opssentinel
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: opssentinel-cluster-reader
+subjects:
+  - kind: ServiceAccount
+    name: opssentinel-backend
+    namespace: opssentinel

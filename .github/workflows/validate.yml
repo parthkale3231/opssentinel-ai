@@ -4,11 +4,11 @@ on:
   pull_request:
     branches: [main, develop]
   push:
-    branches: [develop]
+    branches: [main, develop]
 
 jobs:
   python-test:
-    name: Python Tests
+    name: Python Tests (${{ matrix.service }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -16,21 +16,50 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: applications/${{ matrix.service }}/backend/requirements.txt
 
       - name: Install dependencies
+        working-directory: applications/${{ matrix.service }}/backend
         run: |
-          cd applications/${{ matrix.service }}/backend
+          python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pytest pytest-cov
 
       - name: Run tests
-        run: |
-          cd applications/${{ matrix.service }}/backend
-          python -m pytest tests/ -v --cov=app --cov-report=xml
+        working-directory: applications/${{ matrix.service }}/backend
+        env:
+          DATABASE_URL: sqlite:////tmp/${{ matrix.service }}-ci.db
+        run: python -m pytest tests/ -v --cov=app --cov-report=xml
+
+  frontend-validate:
+    name: Frontend Lint & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: applications/opssentinel/frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: applications/opssentinel/frontend
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: applications/opssentinel/frontend
+        run: npm run lint
+
+      - name: Build production bundle
+        working-directory: applications/opssentinel/frontend
+        run: npm run build
 
   terraform-validate:
     name: Terraform Validation
@@ -46,18 +75,49 @@ jobs:
       - name: Terraform Format Check
         run: terraform fmt -check -recursive infrastructure/
 
-      - name: Terraform Init (modules only)
+      - name: Validate Dev Environment
+        working-directory: infrastructure/terraform/environments/dev
         run: |
-          cd infrastructure/terraform/environments/dev
           terraform init -backend=false
-
-      - name: Terraform Validate
-        run: |
-          cd infrastructure/terraform/environments/dev
           terraform validate
 
+      - name: Validate Showcase Environment
+        working-directory: infrastructure/terraform/environments/showcase
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+  k8s-gitops-validate:
+    name: Kubernetes & GitOps Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup kubectl & Helm
+        uses: azure/setup-kubectl@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Validate Kustomize bases and GitOps overlays
+        run: |
+          for dir in \
+            kubernetes/base/demostore \
+            kubernetes/base/opssentinel \
+            kubernetes/base/monitoring \
+            kubernetes/base/rbac \
+            kubernetes/overlays/local \
+            gitops/environments/dev \
+            gitops/environments/showcase; do
+            echo "Validating kustomize build for $dir"
+            kubectl kustomize "$dir" > /dev/null
+          done
+
+      - name: Lint DemoStore Helm Chart
+        run: helm lint kubernetes/helm/demostore
+
   trivy-scan:
-    name: Security Scan
+    name: Security Scan (Trivy FS)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -67,12 +127,13 @@ jobs:
         with:
           scan-type: "fs"
           scan-ref: "."
+          skip-dirs: "applications/opssentinel/frontend/node_modules,applications/opssentinel/backend/.venv"
           severity: "CRITICAL,HIGH"
           exit-code: "1"
           ignore-unfixed: true
 
   checkov-scan:
-    name: IaC Security Scan
+    name: IaC Security Scan (Checkov)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,5 +143,5 @@ jobs:
         with:
           directory: infrastructure/terraform/
           framework: terraform
+          config_file: security/scans/checkov.yaml
           soft_fail: true
-

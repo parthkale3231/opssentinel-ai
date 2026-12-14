@@ -1,0 +1,28 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: opssentinel-showcase
+
+resources:
+  - ../../../../kubernetes/base/demostore
+
+patches:
+  - target:
+      kind: Namespace
+      name: opssentinel
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: opssentinel-showcase
+  - target:
+      kind: Deployment
+      name: demostore-api
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 3
+
+labels:
+  - pairs:
+      environment: showcase
+      managed-by: argocd

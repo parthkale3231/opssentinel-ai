@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - demostore
+  - opssentinel
+
+images:
+  - name: opssentinelai-demostore-api
+    newName: opssentinelai-demostore-api
+    newTag: latest # demostore-api-tag
+  - name: opssentinel-backend
+    newName: opssentinel-backend
+    newTag: latest # opssentinel-backend-tag
+  - name: opssentinel-frontend
+    newName: opssentinel-frontend
+    newTag: latest # opssentinel-frontend-tag

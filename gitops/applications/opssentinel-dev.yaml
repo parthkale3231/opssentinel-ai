@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: opssentinel-dev
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: opssentinel
+    environment: dev
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: opssentinel
+  source:
+    repoURL: https://github.com/parthkale3231/opssentinel-ai.git
+    targetRevision: main
+    path: gitops/environments/dev/opssentinel
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: opssentinel
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 1m
